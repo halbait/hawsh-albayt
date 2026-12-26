@@ -8759,7 +8759,7 @@ var DEFAULT_SETTINGS = {
 ٥) مع مغرب أول يوم رمضان يضرب المدفع وتنفتح الكراتين واحد ورا الثاني وتقرأ المباركات.`,
   whatsNew: `أهلاً بك في حوش البيت.
 • افتح حوشك وشارك رمزه مع من تحب.
-• جرّب كراتين التجربة وشوف لحظة الفتح قبل رمضان.`,
+• المباركات تبقى مفاجأة وتنفتح مع مغرب أول يوم رمضان.`,
   privacyText: `• لا نطلب حساباً ولا بريداً ولا رقم جوال.
 • اسم الحوش ورمزه العام ظاهر لمن يملك الرمز، والكراتين تظهر بأنواعها فقط قبل موعد الفتح.
 • المباركات محفوظة مخفية ولا تُعرض لأي أحد — حتى صاحب الحوش — قبل مغرب أول يوم رمضان.
@@ -10870,7 +10870,7 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "نسخة الاستضافة — إصدار ١";
+var VERSION = "نسخة الاستضافة — إصدار ٢";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
