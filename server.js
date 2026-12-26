@@ -8449,6 +8449,7 @@ var yards = sqliteTable("yards", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   publicCode: text("public_code").notNull().unique(),
   secretHash: text("secret_hash").notNull(),
+  secretPlain: text("secret_plain"),
   name: text("name").notNull(),
   character: text("character").notNull(),
   decor: text("decor").notNull().default("{}"),
@@ -9214,6 +9215,80 @@ async function hashSecret(secret) {
   const digest = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+// استرجاع سرّ حوش قديم خُزّن مجزّأً فقط (٣ أو ٤ خانات): تُجرَّب الاحتمالات
+// في الخادم حتى تطابق البصمة. لا يُستدعى إلا من إجراء الإدارة المحمي.
+var SHA256_K = new Int32Array([
+  1116352408, 1899447441, -1245643825, -373957723, 961987163, 1508970993, -1841331548, -1424204075,
+  -670586216, 310598401, 607225278, 1426881987, 1925078388, -2132889090, -1680079193, -1046744716,
+  -459576895, -272742522, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986,
+  -1740746414, -1473132947, -1341970488, -1084653625, -958395405, -710438585, 113926993, 338241895,
+  666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, -2117940946, -1838011259,
+  -1564481375, -1474664885, -1035236496, -949202525, -778901479, -694614492, -200395387, 275423344,
+  430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779,
+  1955562222, 2024104815, -2067236844, -1933114872, -1866530822, -1538233109, -1090935817, -965641998
+]);
+var sha256W = new Int32Array(64);
+function secretHashFirstWord(c0, c1, c2, c3) {
+  const w = sha256W;
+  w[0] = 1802663031;
+  w[1] = 1848472685;
+  w[2] = 1916403712 | c0 << 8 | c1;
+  if (c3 < 0) {
+    w[3] = c2 << 24 | 8388608;
+    w[15] = 104;
+  } else {
+    w[3] = c2 << 24 | c3 << 16 | 32768;
+    w[15] = 112;
+  }
+  for (let i = 4; i < 15; i++)
+    w[i] = 0;
+  for (let i = 16; i < 64; i++) {
+    const x = w[i - 15], y = w[i - 2];
+    w[i] = w[i - 16] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + w[i - 7] + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10) | 0;
+  }
+  let a = 1779033703, b = -1150833019, c = 1013904242, d = -1521486534;
+  let e = 1359893119, f = -1694144372, g = 528734635, h = 1541459225;
+  for (let i = 0; i < 64; i++) {
+    const t1 = h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + ((e & f) ^ ~e & g) + SHA256_K[i] + w[i] | 0;
+    const t2 = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + ((a & b) ^ (a & c) ^ (b & c)) | 0;
+    h = g;
+    g = f;
+    f = e;
+    e = d + t1 | 0;
+    d = c;
+    c = b;
+    b = a;
+    a = t1 + t2 | 0;
+  }
+  return a + 1779033703 | 0;
+}
+async function recoverSecretFromHash(secretHash, publicCode) {
+  const target = parseInt(secretHash.slice(0, 8), 16) | 0;
+  const codes = Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", (ch) => ch.charCodeAt(0));
+  const lengths = publicCode.length >= 4 ? [4, 3] : [3, 4];
+  for (const len of lengths) {
+    for (const a of codes)
+      for (const b of codes)
+        for (const c of codes) {
+          if (len === 3) {
+            if (secretHashFirstWord(a, b, c, -1) === target) {
+              const secret = String.fromCharCode(a, b, c);
+              if (await hashSecret(secret) === secretHash)
+                return secret;
+            }
+          } else {
+            for (const d of codes) {
+              if (secretHashFirstWord(a, b, c, d) === target) {
+                const secret = String.fromCharCode(a, b, c, d);
+                if (await hashSecret(secret) === secretHash)
+                  return secret;
+              }
+            }
+          }
+        }
+  }
+  return null;
+}
 var RESERVED_SLUGS = new Set(["admin", "home", "trial", "preview", "create", "restore", "api", "login", "support", "help", "ramadan", "eid", "yard", "house"]);
 var BLOCKED_SLUG_WORDS = ["fuck", "shit", "bitch", "sex", "porn", "xxx", "كلب", "خنزير", "قحبة", "شرموط", "زبالة", "حقير", "لعنة"];
 function validateSlug(slug) {
@@ -9493,6 +9568,7 @@ var Actions = {
       await db.insert(yards).values({
         publicCode,
         secretHash: await hashSecret(secret),
+        secretPlain: secret,
         name: args.name,
         character: JSON.stringify([DEFAULT_CHARACTER])
       });
@@ -9639,7 +9715,7 @@ var Actions = {
       }
       await db.delete(secretAttempts).where(eq(secretAttempts.publicCode, yard.publicCode)).catch(() => {});
       const secret = randomCode(3);
-      await db.update(yards).set({ secretHash: await hashSecret(secret) }).where(eq(yards.id, yard.id));
+      await db.update(yards).set({ secretHash: await hashSecret(secret), secretPlain: secret }).where(eq(yards.id, yard.id));
       ctx.invalidateQueries();
       return { secretCode: `${yard.publicCode}-${secret}`, error: "" };
     }
@@ -10191,6 +10267,26 @@ var Actions = {
       };
     }
   }),
+  adminRevealSecret: defineAction({
+    description: "للإدارة المحمية فقط: يظهر الرمز السري الكامل لحوش واحد لمساعدة من نسي رمزه.",
+    request: object({ id: number2().int().positive() }),
+    response: object({ secretCode: string2().nullable() }),
+    async handler(ctx, args) {
+      requireOwner(ctx);
+      const db = ctx.db();
+      const rows = await db.select().from(yards).where(eq(yards.id, args.id)).limit(1);
+      const yard = rows[0];
+      if (!yard)
+        throw new Error("ما لقينا هالحوش.");
+      let secret = yard.secretPlain && await hashSecret(yard.secretPlain) === yard.secretHash ? yard.secretPlain.toUpperCase() : null;
+      if (!secret) {
+        secret = await recoverSecretFromHash(yard.secretHash, yard.publicCode);
+        if (secret)
+          await db.update(yards).set({ secretPlain: secret }).where(eq(yards.id, yard.id));
+      }
+      return { secretCode: secret ? `${yard.publicCode}-${secret}` : null };
+    }
+  }),
   adminSettings: defineAction({
     description: "للإدارة: الإعدادات الخام كما حُفظت، دون تطبيق جدولة الميزات، لتعبئة نماذج الإدارة.",
     request: object({}),
@@ -10613,6 +10709,7 @@ var Actions = {
           id: y.id,
           publicCode: y.publicCode,
           secretHash: y.secretHash,
+          secretPlain: y.secretPlain ?? null,
           name: y.name,
           character: y.character,
           decor: y.decor ?? "{}",
@@ -10717,6 +10814,7 @@ var Actions = {
           },
           yards: yardRows.map((y) => ({
             ...y,
+            secretPlain: null,
             secretHash: opened ? y.secretHash : "redacted",
             securityAnswerHash: opened ? y.securityAnswerHash : null,
             inviteVoiceBlobKey: opened ? y.inviteVoiceBlobKey : null,
@@ -10763,6 +10861,7 @@ var Actions = {
           id: number2().int(),
           publicCode: string2(),
           secretHash: string2(),
+          secretPlain: string2().max(20).nullable().optional(),
           name: string2(),
           character: string2(),
           decor: string2().optional(),
@@ -10818,6 +10917,7 @@ var Actions = {
           id: y.id,
           publicCode: y.publicCode,
           secretHash: y.secretHash,
+          secretPlain: y.secretPlain ?? null,
           name: y.name,
           character: y.character,
           decor: y.decor ?? "{}",
@@ -10873,13 +10973,13 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "نسخة الاستضافة — إصدار ٥";
+var VERSION = "نسخة الاستضافة — إصدار ٦";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS yards (
   id INTEGER PRIMARY KEY AUTOINCREMENT, public_code TEXT NOT NULL UNIQUE,
-  secret_hash TEXT NOT NULL, name TEXT NOT NULL, character TEXT NOT NULL,
+  secret_hash TEXT NOT NULL, secret_plain TEXT, name TEXT NOT NULL, character TEXT NOT NULL,
   decor TEXT NOT NULL DEFAULT '{}', slug TEXT, badge INTEGER NOT NULL DEFAULT 0,
   premium_decor INTEGER NOT NULL DEFAULT 0, invite_voice_blob_key TEXT,
   invite_voice_mime TEXT, security_question TEXT, security_answer_hash TEXT,
@@ -10937,8 +11037,9 @@ function restoreTables(state) {
     for (const t of TABLES) {
       sqlite.exec(`DELETE FROM ${t}`);
       const rows = Array.isArray(state[t]) ? state[t] : [];
+      const allowedCols = new Set(sqlite.prepare(`PRAGMA table_info(${t})`).all().map((r) => r.name));
       for (const row of rows) {
-        const cols = Object.keys(row);
+        const cols = Object.keys(row).filter((c) => allowedCols.has(c));
         if (!cols.length)
           continue;
         const stmt = sqlite.prepare(`INSERT INTO ${t} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`);
