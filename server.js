@@ -10870,7 +10870,7 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "نسخة الاستضافة — إصدار ٢";
+var VERSION = "نسخة الاستضافة — إصدار ٣";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -11202,7 +11202,9 @@ function serveFile(req, res, filePath) {
   const stat = statSync(filePath);
   const type = MIME[extname(filePath).toLowerCase()] || "application/octet-stream";
   const range = req.headers.range;
-  const isAsset = filePath.includes(`${join("public", "assets")}`) || /\.(js|css)$/.test(filePath);
+  // الكاش الطويل لملفات assets ذات الهاش فقط؛ sw.js وindex.html بلا كاش
+  // حتى تصل التحديثات للجوالات فوراً (كان sw.js يُحبس سنة كاملة!)
+  const isAsset = filePath.includes(`${join("public", "assets")}`);
   const cache = isAsset ? "public, max-age=31536000, immutable" : "no-cache";
   if (range) {
     const m = range.match(/bytes=(\d*)-(\d*)/);
