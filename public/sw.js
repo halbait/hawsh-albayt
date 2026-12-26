@@ -1,9 +1,12 @@
-// حوش البيت — Service Worker: تثبيت كتطبيق + إشعارات خلفية + نسخة محفوظة
-const CACHE = "hawsh-albayt-v1";
+// حوش البيت — Service Worker إصدار ٣: تثبيت كتطبيق + إشعارات خلفية
+// الشبكة أولاً دائماً حتى تصل التحديثات للجوال فوراً، والكاش للعمل دون اتصال فقط.
+const CACHE = "hawsh-albayt-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(["/", "/manifest.webmanifest", "/icon.svg"])).then(() => self.skipWaiting()),
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(["/", "/manifest.webmanifest", "/icon.svg"]))
+      .then(() => self.skipWaiting()),
   );
 });
 
@@ -18,30 +21,19 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/actions") || url.pathname.startsWith("/blobs/") || url.pathname.startsWith("/push/")) return;
-  if (event.request.mode === "navigate") {
-    event.respondWith(
-      fetch(event.request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put("/", copy));
-          return res;
-        })
-        .catch(() => caches.match("/")),
-    );
-    return;
-  }
+  if (url.pathname.startsWith("/actions") || url.pathname.startsWith("/blobs/") ||
+      url.pathname.startsWith("/push/") || url.pathname.startsWith("/videos/")) return;
   event.respondWith(
-    caches.match(event.request).then((cached) =>
-      cached ||
-      fetch(event.request).then((res) => {
-        if (res.ok && url.pathname.startsWith("/assets/")) {
+    fetch(event.request)
+      .then((res) => {
+        if (res.ok && (event.request.mode === "navigate" || url.pathname.startsWith("/assets/"))) {
           const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+          caches.open(CACHE).then((cache) => cache.put(
+            event.request.mode === "navigate" ? "/" : event.request, copy));
         }
         return res;
-      }),
-    ),
+      })
+      .catch(() => caches.match(event.request.mode === "navigate" ? "/" : event.request)),
   );
 });
 
