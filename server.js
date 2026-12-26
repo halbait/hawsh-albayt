@@ -9054,6 +9054,8 @@ async function loadSettings(ctx, rawMode = false) {
       }
       s.features = feats;
     }
+    // إنشاء حوش جديد متاح دائماً لكل زائر بأمر ZE
+    s.features = { ...s.features, createYard: true };
     const recovery = (v) => s.features.securityRecovery ? v : v.replaceAll("؛ وتقدر تضبط سؤال أمان اختياري من إعدادات حوشك لاسترجاع الدخول", "").replaceAll("، ولك ضبط سؤال أمان اختياري لاسترجاع الدخول (إجابته محفوظة مشفرة أيضاً)", "");
     return {
       ...s,
@@ -9428,7 +9430,8 @@ var Actions = {
       const loaded = await loadSettings(ctx);
       const settings2 = loaded.features.trialMode && ctx.viewer?.isOwner !== true && loaded.trialFeatures.length ? { ...loaded, features: {
         ...loaded.features,
-        ...Object.fromEntries(loaded.trialFeatures.map((k) => [k, false]))
+        ...Object.fromEntries(loaded.trialFeatures.map((k) => [k, false])),
+        createYard: true
       } } : loaded;
       const tvVideoUrl = settings2.tv.source === "upload" && settings2.tv.blobKey ? await ctx.blobs.getUrl(settings2.tv.blobKey) : settings2.tv.source === "url" && settings2.tv.url ? settings2.tv.url : null;
       const extraChannels = settings2.features.tvChannels ? await Promise.all(settings2.tvChannels.map(async (ch) => ({
@@ -10870,7 +10873,7 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "نسخة الاستضافة — إصدار ٤";
+var VERSION = "نسخة الاستضافة — إصدار ٥";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
