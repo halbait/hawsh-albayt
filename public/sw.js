@@ -1,6 +1,6 @@
-// حوش البيت — Service Worker إصدار ٥: تثبيت كتطبيق + إشعارات خلفية
+// حوش البيت — Service Worker إصدار ٦: تثبيت كتطبيق + إشعارات خلفية
 // الشبكة أولاً دائماً حتى تصل التحديثات للجوال فوراً، والكاش للعمل دون اتصال فقط.
-const CACHE = "hawsh-albayt-v5";
+const CACHE = "hawsh-albayt-v6";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
