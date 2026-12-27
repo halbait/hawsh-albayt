@@ -9109,6 +9109,7 @@ var characterSchema = object({
   shemaghColor: _enum(["red", "white", "black", "beige"]).default("red"),
   beard: boolean2(),
   name: string2().trim().max(30).default(""),
+  greeting: string2().trim().max(80).default(""),
   glasses: boolean2().default(false),
   sunglasses: boolean2().default(false),
   watch: boolean2().default(false),
@@ -9130,6 +9131,7 @@ var DEFAULT_CHARACTER = {
   shemaghColor: "red",
   beard: false,
   name: "",
+  greeting: "",
   glasses: false,
   sunglasses: false,
   watch: false,
@@ -11110,7 +11112,7 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "إصدار ١٣";
+var VERSION = "إصدار ١٤";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
