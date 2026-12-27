@@ -8559,7 +8559,6 @@ var siteSettingsSchema = object({
     arda: boolean2().default(true),
     ramadanTent: boolean2().default(true),
     classicTruck: boolean2().default(true),
-    roofPigeons: boolean2().default(true),
     fruitTrees: boolean2().default(true),
     mabkhara: boolean2().default(true),
     roofSign: boolean2().default(true),
@@ -8615,6 +8614,7 @@ var siteSettingsSchema = object({
     gazelle: boolean2().default(true),
     rabbit: boolean2().default(true),
     butterflies: boolean2().default(true),
+    playingKids: boolean2().default(true),
     fireflies: boolean2().default(true),
     flowerBeds: boolean2().default(true),
     pomegranateTree: boolean2().default(true),
@@ -8832,7 +8832,6 @@ var DEFAULT_SETTINGS = {
     arda: true,
     ramadanTent: true,
     classicTruck: true,
-    roofPigeons: true,
     fruitTrees: true,
     mabkhara: true,
     roofSign: true,
@@ -8888,6 +8887,7 @@ var DEFAULT_SETTINGS = {
     gazelle: true,
     rabbit: true,
     butterflies: true,
+    playingKids: true,
     fireflies: true,
     flowerBeds: true,
     pomegranateTree: true,
@@ -9176,7 +9176,16 @@ var decorSchema = object({
     showNameBoard: boolean2().default(true),
     nameBoardColor: string2().regex(/^#[0-9a-fA-F]{6}$/).default("#5f3a1e"),
     lighting: _enum(["warm", "bright", "soft"]).default("warm"),
-    showDallah: boolean2().default(true)
+    showDallah: boolean2().default(true),
+    playingKids: boolean2().default(true),
+    showCat: boolean2().default(true),
+    showLanterns: boolean2().default(true),
+    showStringLights: boolean2().default(true),
+    showPalms: boolean2().default(true),
+    showTv: boolean2().default(true),
+    showCannon: boolean2().default(true),
+    showCarpet: boolean2().default(true),
+    hiddenExtras: array(string2().trim().min(1).max(40)).max(80).default([])
   }).default({
     carpetPattern: "sadu",
     cushionColor: "#8c2f42",
@@ -9193,7 +9202,16 @@ var decorSchema = object({
     showNameBoard: true,
     nameBoardColor: "#5f3a1e",
     lighting: "warm",
-    showDallah: true
+    showDallah: true,
+    playingKids: true,
+    showCat: true,
+    showLanterns: true,
+    showStringLights: true,
+    showPalms: true,
+    showTv: true,
+    showCannon: true,
+    showCarpet: true,
+    hiddenExtras: []
   })
 });
 var DEFAULT_DECOR = {
@@ -9207,7 +9225,7 @@ var DEFAULT_DECOR = {
   welcomeMessage: "",
   doorColor: "",
   style: "",
-  items: { carpetPattern: "sadu", cushionColor: "#8c2f42", showCushions: true, tableShape: "round", tableColor: "#6e4725", tableTop: "dallah", wallColor: "", trimColor: "#fbf5ea", lanternCount: 5, showBunting: true, showPlants: true, plantColor: "#2e7d4a", showNameBoard: true, nameBoardColor: "#5f3a1e", lighting: "warm", showDallah: true }
+  items: { carpetPattern: "sadu", cushionColor: "#8c2f42", showCushions: true, tableShape: "round", tableColor: "#6e4725", tableTop: "dallah", wallColor: "", trimColor: "#fbf5ea", lanternCount: 5, showBunting: true, showPlants: true, plantColor: "#2e7d4a", showNameBoard: true, nameBoardColor: "#5f3a1e", lighting: "warm", showDallah: true, playingKids: true, showCat: true, showLanterns: true, showStringLights: true, showPalms: true, showTv: true, showCannon: true, showCarpet: true, hiddenExtras: [] }
 };
 function parseDecor(raw) {
   try {
@@ -11086,7 +11104,7 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "إصدار ٩";
+var VERSION = "إصدار ١٠";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);

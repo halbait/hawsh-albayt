@@ -1,1 +1,1 @@
-{"description":"حوش البيت (إصدار ٨)","engines":{"node":">=22"},"name":"hawsh-albayt","private":true,"scripts":{"start":"node server.js"},"type":"module","version":"1.0.0"}
+{"description":"حوش البيت","engines":{"node":">=22"},"name":"hawsh-albayt","private":true,"scripts":{"start":"node server.js"},"type":"module","version":"1.0.0"}
