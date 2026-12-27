@@ -8729,11 +8729,12 @@ var siteSettingsSchema = object({
   }).default({ enabled: true, source: "none", url: "", blobKey: "" }),
   tvChannels: array(object({
     id: string2().max(40),
-    name: string2().trim().min(1).max(40),
+    name: string2().trim().min(1).max(60),
     source: _enum(["upload", "url"]),
     url: string2().max(2000),
-    blobKey: string2().max(200)
-  })).max(5).default([]),
+    blobKey: string2().max(200),
+    enabled: boolean2().default(true)
+  })).max(10).default([]),
   radio: object({
     name: string2().trim().max(60),
     source: _enum(["none", "upload", "url"]),
@@ -9056,6 +9057,22 @@ async function loadSettings(ctx, rawMode = false) {
       s.features = feats;
     }
     // إنشاء حوش جديد متاح دائماً لكل زائر بأمر ZE
+    if (s.tv.source !== "none" && (s.tv.url || s.tv.blobKey)
+      && !s.tvChannels.some((ch) => ch.id === "main"
+        || (s.tv.url && ch.url === s.tv.url)
+        || (s.tv.blobKey && ch.blobKey === s.tv.blobKey))) {
+      const fileName = s.tv.url.split("/").filter(Boolean).pop() ?? "";
+      const derived = fileName.replace(/\.(mp4|webm|mov|m4v)$/i, "");
+      s.tvChannels = [{
+        id: "main",
+        name: derived || "فيديو التلفاز",
+        source: s.tv.source,
+        url: s.tv.url,
+        blobKey: s.tv.blobKey,
+        enabled: true
+      }, ...s.tvChannels].slice(0, 10);
+      s.tv = { ...s.tv, source: "none", url: "", blobKey: "" };
+    }
     s.features = { ...s.features, createYard: true };
     const recovery = (v) => s.features.securityRecovery ? v : v.replaceAll("؛ وتقدر تضبط سؤال أمان اختياري من إعدادات حوشك لاسترجاع الدخول", "").replaceAll("، ولك ضبط سؤال أمان اختياري لاسترجاع الدخول (إجابته محفوظة مشفرة أيضاً)", "");
     return {
@@ -9493,7 +9510,7 @@ var Actions = {
     response: object({
       settings: siteSettingsSchema,
       tvVideoUrl: string2().nullable(),
-      tvChannels: array(object({ id: string2(), name: string2(), url: string2() })),
+      tvChannels: array(object({ id: string2(), name: string2(), url: string2(), enabled: boolean2() })),
       radioUrl: string2().nullable(),
       radioName: string2(),
       adhanUrl: string2().nullable(),
@@ -9508,16 +9525,13 @@ var Actions = {
         ...Object.fromEntries(loaded.trialFeatures.map((k) => [k, false])),
         createYard: true
       } } : loaded;
-      const tvVideoUrl = settings2.tv.source === "upload" && settings2.tv.blobKey ? await ctx.blobs.getUrl(settings2.tv.blobKey) : settings2.tv.source === "url" && settings2.tv.url ? settings2.tv.url : null;
-      const extraChannels = settings2.features.tvChannels ? await Promise.all(settings2.tvChannels.map(async (ch) => ({
+      const tvChannels = (await Promise.all(settings2.tvChannels.map(async (ch) => ({
         id: ch.id,
         name: ch.name,
-        url: ch.source === "upload" && ch.blobKey ? await ctx.blobs.getUrl(ch.blobKey) : ch.url
-      }))) : [];
-      const tvChannels = [
-        ...tvVideoUrl ? [{ id: "main", name: "القناة الأولى", url: tvVideoUrl }] : [],
-        ...extraChannels.filter((ch) => ch.url)
-      ];
+        url: ch.source === "upload" && ch.blobKey ? await ctx.blobs.getUrl(ch.blobKey) : ch.url,
+        enabled: ch.enabled
+      })))).filter((ch) => ch.url);
+      const tvVideoUrl = tvChannels.find((ch) => ch.enabled)?.url ?? null;
       const radioUrl = settings2.features.radio ? settings2.radio.source === "upload" && settings2.radio.blobKey ? await ctx.blobs.getUrl(settings2.radio.blobKey) : settings2.radio.source === "url" && settings2.radio.url ? settings2.radio.url : null : null;
       return {
         settings: {
@@ -9772,11 +9786,9 @@ var Actions = {
         throw new Error("الرمز السري غير صحيح.");
       const db = ctx.db();
       await deleteYardBlobs(ctx, yard.id);
-      await db.batch([
-        db.delete(cartons).where(eq(cartons.yardId, yard.id)),
-        db.delete(yards).where(eq(yards.id, yard.id)),
-        db.delete(secretAttempts).where(eq(secretAttempts.publicCode, yard.publicCode))
-      ]);
+      await db.delete(cartons).where(eq(cartons.yardId, yard.id));
+      await db.delete(yards).where(eq(yards.id, yard.id));
+      await db.delete(secretAttempts).where(eq(secretAttempts.publicCode, yard.publicCode));
       ctx.invalidateQueries();
       return { ok: true };
     }
@@ -10164,7 +10176,7 @@ var Actions = {
     }
   }),
   adminOverview: defineAction({
-    description: "للإدارة: كل الأحواش والكراتين ببياناتها الوصفية فقط دون المباركات قبل الفتح.",
+    description: "للإدارة: كل الأحواش والكراتين ببياناتها الوصفية؛ محتوى كراتين حوش بعينه عبر adminYardCartons.",
     request: object({}),
     response: object({
       opened: boolean2(),
@@ -10287,6 +10299,58 @@ var Actions = {
       return { secretCode: secret ? `${yard.publicCode}-${secret}` : null };
     }
   }),
+  adminYardCartons: defineAction({
+    description: "للإدارة المحمية فقط: كراتين حوش واحد بمحتواها الكامل (التهنئة والصوت والرسمة وخط اليد) لمتابعة المحتوى وحذف المسيء؛ تبقى مخفية عن صاحب الحوش والزوار حتى الفتح.",
+    request: object({ yardId: number2().int().positive() }),
+    response: object({
+      yardName: string2(),
+      cartons: array(object({
+        id: number2(),
+        typeId: string2(),
+        typeName: string2(),
+        senderName: string2(),
+        hideName: boolean2(),
+        message: string2(),
+        golden: boolean2(),
+        season: string2(),
+        favorite: boolean2(),
+        thanks: boolean2(),
+        voiceUrl: string2().nullable(),
+        drawingUrl: string2().nullable(),
+        handwritingUrl: string2().nullable(),
+        signatureUrl: string2().nullable(),
+        createdAt: string2()
+      }))
+    }),
+    async handler(ctx, args) {
+      requireOwner(ctx);
+      const db = ctx.db();
+      const yardRows = await db.select().from(yards).where(eq(yards.id, args.yardId)).limit(1);
+      const yard = yardRows[0];
+      if (!yard)
+        throw new Error("ما لقينا هالحوش — يمكن انحذف، حدّث القائمة.");
+      const settings2 = await loadSettings(ctx);
+      const rows = await db.select().from(cartons).where(eq(cartons.yardId, yard.id)).orderBy(desc(cartons.id));
+      const cartonsOut = await Promise.all(rows.map(async (c) => ({
+        id: c.id,
+        typeId: c.typeId,
+        typeName: settings2.cartonTypes.find((t) => t.id === c.typeId)?.label ?? c.typeId,
+        senderName: c.senderName,
+        hideName: c.hideName === 1,
+        message: c.message,
+        golden: c.golden === 1,
+        season: c.season,
+        favorite: c.favorite === 1,
+        thanks: c.thanks === 1,
+        voiceUrl: c.voiceBlobKey ? await ctx.blobs.getUrl(c.voiceBlobKey) : null,
+        drawingUrl: c.drawingBlobKey ? await ctx.blobs.getUrl(c.drawingBlobKey) : null,
+        handwritingUrl: c.handwritingBlobKey ? await ctx.blobs.getUrl(c.handwritingBlobKey) : null,
+        signatureUrl: c.signatureVoiceBlobKey ? await ctx.blobs.getUrl(c.signatureVoiceBlobKey) : null,
+        createdAt: c.createdAt.toISOString()
+      })));
+      return { yardName: yard.name, cartons: cartonsOut };
+    }
+  }),
   adminSettings: defineAction({
     description: "للإدارة: الإعدادات الخام كما حُفظت، دون تطبيق جدولة الميزات، لتعبئة نماذج الإدارة.",
     request: object({}),
@@ -10308,8 +10372,9 @@ var Actions = {
     }
   }),
   adminUploadTvVideo: defineAction({
-    description: "للإدارة: يرفع ملف فيديو لشاشة تلفاز المشهد ويخزّنه في الموقع.",
+    description: "للإدارة: يرفع ملف فيديو ويضيفه لقائمة تشغيل شاشة تلفاز المشهد (حتى ٢٠ ميجا).",
     request: object({
+      name: string2().trim().max(60).default(""),
       dataBase64: string2().min(100).max(28000000),
       mimeType: _enum(["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"])
     }),
@@ -10323,47 +10388,58 @@ var Actions = {
       if (bytes.length > 20 * 1024 * 1024)
         throw new Error("الفيديو أكبر من ٢٠ ميجا، صغّره وحاول مرة ثانية.");
       const settings2 = await loadSettings(ctx, true);
+      if (settings2.tvChannels.length >= 10)
+        throw new Error("الحد الأقصى ١٠ فيديوهات في القائمة، احذف فيديو أولاً.");
       const key = `tv-video-${Date.now().toString(36)}`;
       await ctx.blobs.put(key, bytes, { contentType: args.mimeType });
-      if (settings2.tv.blobKey && settings2.tv.blobKey !== key) {
-        await ctx.blobs.delete(settings2.tv.blobKey).catch(() => {});
-      }
       await saveSettings(ctx, {
         ...settings2,
-        tv: { enabled: true, source: "upload", url: "", blobKey: key }
+        tv: { ...settings2.tv, enabled: true },
+        tvChannels: [...settings2.tvChannels, {
+          id: `vid-${Date.now().toString(36)}`,
+          name: args.name || `فيديو ${settings2.tvChannels.length + 1}`,
+          source: "upload", url: "", blobKey: key, enabled: true
+        }]
       });
       return { url: await ctx.blobs.getUrl(key) };
     }
   }),
   adminSetTvVideoUrl: defineAction({
-    description: "للإدارة: يثبّت رابط فيديو مباشر (mp4/webm) أو مساراً نسبياً مثل /videos/clip.mp4 لشاشة تلفاز المشهد.",
-    request: object({ url: string2().trim().min(8).max(2000) }),
+    description: "للإدارة: يضيف رابط فيديو مباشر (mp4/webm) أو مساراً نسبياً مثل /videos/clip.mp4 لقائمة تشغيل شاشة التلفاز.",
+    request: object({ name: string2().trim().max(60).default(""), url: string2().trim().min(8).max(2000) }),
     response: okResponse,
     async handler(ctx, args) {
       requireOwner(ctx);
       assertDirectVideoUrl(args.url);
       const settings2 = await loadSettings(ctx, true);
-      if (settings2.tv.blobKey)
-        await ctx.blobs.delete(settings2.tv.blobKey).catch(() => {});
+      if (settings2.tvChannels.length >= 10)
+        throw new Error("الحد الأقصى ١٠ فيديوهات في القائمة، احذف فيديو أولاً.");
+      const fileName = args.url.split("/").filter(Boolean).pop() ?? "";
       await saveSettings(ctx, {
         ...settings2,
-        tv: { enabled: true, source: "url", url: args.url, blobKey: "" }
+        tv: { ...settings2.tv, enabled: true },
+        tvChannels: [...settings2.tvChannels, {
+          id: `vid-${Date.now().toString(36)}`,
+          name: args.name || fileName.replace(/\.(mp4|webm|mov|m4v)$/i, "") || `فيديو ${settings2.tvChannels.length + 1}`,
+          source: "url", url: args.url, blobKey: "", enabled: true
+        }]
       });
       return { ok: true };
     }
   }),
   adminClearTvVideo: defineAction({
-    description: "للإدارة: يحذف فيديو تلفاز المشهد ويرجع الشاشة الافتراضية.",
+    description: "للإدارة: يحذف كل فيديوهات قائمة تشغيل التلفاز ويرجع الشاشة الافتراضية.",
     request: object({}),
     response: okResponse,
     async handler(ctx) {
       requireOwner(ctx);
       const settings2 = await loadSettings(ctx, true);
-      if (settings2.tv.blobKey)
-        await ctx.blobs.delete(settings2.tv.blobKey).catch(() => {});
+      const keys = [settings2.tv.blobKey, ...settings2.tvChannels.map((ch) => ch.blobKey)].filter((k) => Boolean(k));
+      await Promise.all(keys.map((k) => ctx.blobs.delete(k).catch(() => {})));
       await saveSettings(ctx, {
         ...settings2,
-        tv: { ...settings2.tv, source: "none", url: "", blobKey: "" }
+        tv: { ...settings2.tv, source: "none", url: "", blobKey: "" },
+        tvChannels: []
       });
       return { ok: true };
     }
@@ -10380,26 +10456,26 @@ var Actions = {
     }
   }),
   adminAddTvChannelUrl: defineAction({
-    description: "للإدارة: يضيف قناة تلفاز برابط فيديو مباشر (حتى ٥ قنوات إضافية).",
-    request: object({ name: string2().trim().min(1).max(40), url: string2().trim().min(8).max(2000) }),
+    description: "للإدارة: يضيف فيديو لقائمة تشغيل التلفاز برابط مباشر أو مسار /videos/ (حتى ١٠ فيديوهات).",
+    request: object({ name: string2().trim().min(1).max(60), url: string2().trim().min(8).max(2000) }),
     response: okResponse,
     async handler(ctx, args) {
       requireOwner(ctx);
       assertDirectVideoUrl(args.url);
       const settings2 = await loadSettings(ctx, true);
-      if (settings2.tvChannels.length >= 5)
-        throw new Error("الحد الأقصى ٥ قنوات إضافية، احذف قناة أولاً.");
+      if (settings2.tvChannels.length >= 10)
+        throw new Error("الحد الأقصى ١٠ فيديوهات في القائمة، احذف فيديو أولاً.");
       await saveSettings(ctx, { ...settings2, tvChannels: [
         ...settings2.tvChannels,
-        { id: `ch-${Date.now().toString(36)}`, name: args.name, source: "url", url: args.url, blobKey: "" }
+        { id: `vid-${Date.now().toString(36)}`, name: args.name, source: "url", url: args.url, blobKey: "", enabled: true }
       ] });
       return { ok: true };
     }
   }),
   adminUploadTvChannel: defineAction({
-    description: "للإدارة: يرفع ملف فيديو قناة تلفاز إضافية (حتى ٢٠ ميجا).",
+    description: "للإدارة: يرفع ملف فيديو ويضيفه لقائمة تشغيل التلفاز (حتى ٢٠ ميجا).",
     request: object({
-      name: string2().trim().min(1).max(40),
+      name: string2().trim().min(1).max(60),
       dataBase64: string2().min(100).max(28000000),
       mimeType: _enum(["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"])
     }),
@@ -10407,8 +10483,8 @@ var Actions = {
     async handler(ctx, args) {
       requireOwner(ctx);
       const settings2 = await loadSettings(ctx, true);
-      if (settings2.tvChannels.length >= 5)
-        throw new Error("الحد الأقصى ٥ قنوات إضافية، احذف قناة أولاً.");
+      if (settings2.tvChannels.length >= 10)
+        throw new Error("الحد الأقصى ١٠ فيديوهات في القائمة، احذف فيديو أولاً.");
       const binary = atob(args.dataBase64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0;i < binary.length; i++)
@@ -10419,13 +10495,13 @@ var Actions = {
       await ctx.blobs.put(key, bytes, { contentType: args.mimeType });
       await saveSettings(ctx, { ...settings2, tvChannels: [
         ...settings2.tvChannels,
-        { id: `ch-${Date.now().toString(36)}`, name: args.name, source: "upload", url: "", blobKey: key }
+        { id: `vid-${Date.now().toString(36)}`, name: args.name, source: "upload", url: "", blobKey: key, enabled: true }
       ] });
       return { ok: true };
     }
   }),
   adminDeleteTvChannel: defineAction({
-    description: "للإدارة: يحذف قناة تلفاز إضافية وملفها إن كان مرفوعاً.",
+    description: "للإدارة: يحذف فيديو من قائمة تشغيل التلفاز وملفه إن كان مرفوعاً.",
     request: object({ id: string2().min(1).max(40) }),
     response: okResponse,
     async handler(ctx, args) {
@@ -10435,6 +10511,43 @@ var Actions = {
       if (ch?.blobKey)
         await ctx.blobs.delete(ch.blobKey).catch(() => {});
       await saveSettings(ctx, { ...settings2, tvChannels: settings2.tvChannels.filter((c) => c.id !== args.id) });
+      return { ok: true };
+    }
+  }),
+  adminToggleTvChannel: defineAction({
+    description: "للإدارة: يفعّل فيديو في قائمة تشغيل التلفاز أو يوقفه دون حذفه.",
+    request: object({ id: string2().min(1).max(40), enabled: boolean2() }),
+    response: okResponse,
+    async handler(ctx, args) {
+      requireOwner(ctx);
+      const settings2 = await loadSettings(ctx, true);
+      if (!settings2.tvChannels.some((c) => c.id === args.id))
+        throw new Error("ما لقينا هالفيديو في القائمة.");
+      await saveSettings(ctx, {
+        ...settings2,
+        tvChannels: settings2.tvChannels.map((c) => c.id === args.id ? { ...c, enabled: args.enabled } : c)
+      });
+      return { ok: true };
+    }
+  }),
+  adminMoveTvChannel: defineAction({
+    description: "للإدارة: يحرّك فيديو في قائمة تشغيل التلفاز خطوة للأعلى أو الأسفل لترتيب التشغيل.",
+    request: object({ id: string2().min(1).max(40), direction: union2([literal(-1), literal(1)]) }),
+    response: okResponse,
+    async handler(ctx, args) {
+      requireOwner(ctx);
+      const settings2 = await loadSettings(ctx, true);
+      const list = [...settings2.tvChannels];
+      const i = list.findIndex((c) => c.id === args.id);
+      if (i < 0)
+        throw new Error("ما لقينا هالفيديو في القائمة.");
+      const j = i + args.direction;
+      if (j < 0 || j >= list.length)
+        return { ok: true };
+      const [item] = list.splice(i, 1);
+      if (item)
+        list.splice(j, 0, item);
+      await saveSettings(ctx, { ...settings2, tvChannels: list });
       return { ok: true };
     }
   }),
@@ -10746,30 +10859,31 @@ var Actions = {
           createdAt: new Date(c.createdAt)
         }))
       ];
-      const [firstStmt, ...restStmts] = statements;
-      if (firstStmt)
-        await db.batch([firstStmt, ...restStmts]);
+      for (const stmt of statements)
+        await stmt;
       await saveSettings(ctx, snap.settings);
       ctx.invalidateQueries();
       return { yards: snap.yards.length, cartons: snap.cartons.length };
     }
   }),
   adminDeleteYard: defineAction({
-    description: "للإدارة: يحذف حوشاً وكل كراتينه.",
+    description: "للإدارة: يحذف حوشاً وكل كراتينه ورابطه نهائياً ويرجع اسمه وعدد كراتينه المحذوفة.",
     request: object({ id: number2().int().positive() }),
-    response: okResponse,
+    response: object({ ok: literal(true), name: string2(), cartonCount: number2() }),
     async handler(ctx, args) {
       requireOwner(ctx);
       const db = ctx.db();
       const yardRows = await db.select().from(yards).where(eq(yards.id, args.id)).limit(1);
-      await deleteYardBlobs(ctx, args.id);
-      await db.batch([
-        db.delete(cartons).where(eq(cartons.yardId, args.id)),
-        db.delete(yards).where(eq(yards.id, args.id)),
-        ...yardRows[0] ? [db.delete(secretAttempts).where(eq(secretAttempts.publicCode, yardRows[0].publicCode))] : []
-      ]);
+      const yard = yardRows[0];
+      if (!yard)
+        throw new Error("هالحوش ما عاد موجود — يمكن انحذف قبل، حدّث القائمة.");
+      const cartonRows = await db.select({ id: cartons.id }).from(cartons).where(eq(cartons.yardId, yard.id));
+      await deleteYardBlobs(ctx, yard.id);
+      await db.delete(cartons).where(eq(cartons.yardId, yard.id));
+      await db.delete(yards).where(eq(yards.id, yard.id));
+      await db.delete(secretAttempts).where(eq(secretAttempts.publicCode, yard.publicCode));
       ctx.invalidateQueries();
-      return { ok: true };
+      return { ok: true, name: yard.name, cartonCount: cartonRows.length };
     }
   }),
   adminDeleteCarton: defineAction({
@@ -10954,9 +11068,8 @@ var Actions = {
           createdAt: new Date(c.createdAt)
         }))
       ];
-      const [first, ...rest] = statements;
-      if (first)
-        await db.batch([first, ...rest]);
+      for (const stmt of statements)
+        await stmt;
       ctx.invalidateQueries();
       return { yards: b.yards.length, cartons: b.cartons.length };
     }
@@ -10973,7 +11086,7 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "نسخة الاستضافة — إصدار ٦";
+var VERSION = "إصدار ٧";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -11375,7 +11488,12 @@ async function handleAction(req, res) {
     }
   } catch (e) {
     await persistMainIfChanged().catch(() => {});
-    const message = e instanceof Error ? e.message : "صار خطأ، حاول مرة ثانية.";
+    const rawMessage = e instanceof Error ? e.message : "";
+    const hasArabic = /[\u0600-\u06FF]/.test(rawMessage);
+    const technical = /is not a function|is not defined|undefined|null|TypeError|ReferenceError|SyntaxError|failed to fetch|network|JSON|SQL|batch|constraint|ECONN|timeout|status code/i.test(rawMessage);
+    if (!hasArabic || technical)
+      console.error("action error:", parsed.action, e);
+    const message = hasArabic && !technical ? rawMessage : "صار خطأ، حاول مرة ثانية.";
     sendJson(res, 400, { ok: false, error: message });
   }
 }

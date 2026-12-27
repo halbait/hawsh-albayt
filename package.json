@@ -1,1 +1,1 @@
-{"description":"حوش البيت — نسخة الاستضافة (إصدار ٦)","engines":{"node":">=22"},"name":"hawsh-albayt","private":true,"scripts":{"start":"node server.js"},"type":"module","version":"1.0.0"}
+{"description":"حوش البيت (إصدار ٧)","engines":{"node":">=22"},"name":"hawsh-albayt","private":true,"scripts":{"start":"node server.js"},"type":"module","version":"1.0.0"}
