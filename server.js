@@ -8768,11 +8768,15 @@ var DEFAULT_SETTINGS = {
 • الرمز السري محفوظ عندنا بصيغة مشفرة لا يمكن قراءتها أو إظهارها؛ احتفظ به بنفسك، ولك ضبط سؤال أمان اختياري لاسترجاع الدخول (إجابته محفوظة مشفرة أيضاً).
 • صاحب الحوش يقدر يحذف حوشه وكراتينه نهائياً في أي وقت من إعدادات الحوش.
 • لا تستخدم الموقع لإرسال إزعاج أو محتوى مسيء؛ للإدارة حذف أي كرتون أو حوش مخالف.`,
-  shareText: `حطّ لي كرتون تمر في حوشي \uD83C\uDF19
-اختر نوع التمر واكتب مباركتك، وبتنفتح مع مغرب أول يوم رمضان.
-رمز الحوش: {code}`,
+  shareText: `حطوا لي كرتون تمر في حوشي \uD83C\uDF19
+اختر نوع التمر واكتب مباركتك، وبتنفتح مع مغرب أول يوم رمضان
+{code}`,
   footer: "",
   cartonTypes: [
+    { id: "tamr-qassim", label: "تمور القصيم", color: "#f7f5ee", shape: "box", enabled: true },
+    { id: "tamr-madina", label: "تمور المدينة", color: "#17130f", shape: "box", enabled: true },
+    { id: "tamr-saqai", label: "تمر صقعي", color: "#14532d", shape: "tin", enabled: true },
+    { id: "tamr-safri", label: "تمر صفري", color: "#8a5a2b", shape: "box", enabled: true },
     { id: "sukkari", label: "سكري القصيم", color: "#c98a4b", shape: "box", enabled: true },
     { id: "ajwa", label: "عجوة المدينة", color: "#5b3a29", shape: "box", enabled: true },
     { id: "khalas", label: "خلاص الأحساء", color: "#a8642c", shape: "box", enabled: true },
@@ -9001,7 +9005,7 @@ var DEFAULT_SETTINGS = {
 الفانوس أبو شمعة|قبل الكهرباء كان الأطفال يحملون فوانيس الشمع وهم يزورون الجيران بعد التراويح، يغنون ويأخذون الحلوى والتمر.|\uD83D\uDD6F️
 سفرة الحوش|كانت العائلات تفطر في حوش البيت على سفرة واحدة: تمر ولبن وشوربة وسمبوسة، والباب مفتوح لكل عابر سبيل.|\uD83C\uDF34
 القرقيعان|في منتصف رمضان يلبس الأطفال ملابسهم التراثية ويطرقون أبواب الجيران بأكياسهم، فيملؤونها بالمكسرات والحلوى.|\uD83C\uDF6C`,
-  cartonTypesVersion: 1,
+  cartonTypesVersion: 2,
   maxPerVisitor: 5,
   maxPerYard: 300,
   maintenance: { enabled: false, message: "الحوش في صيانة قصيرة ونرجع لكم قريباً بإذن الله \uD83C\uDF19" },
@@ -9036,14 +9040,14 @@ async function loadSettings(ctx, rawMode = false) {
     if (!parsed.success)
       return DEFAULT_SETTINGS;
     const s = parsed.data;
-    if (s.cartonTypesVersion < 1) {
+    if (s.cartonTypesVersion < 2) {
       const have = new Set(s.cartonTypes.map((t) => t.id));
-      for (const t of DEFAULT_SETTINGS.cartonTypes) {
-        if (!have.has(t.id))
-          s.cartonTypes.push(t);
-      }
+      const fresh = s.cartonTypesVersion < 1
+        ? DEFAULT_SETTINGS.cartonTypes
+        : DEFAULT_SETTINGS.cartonTypes.filter((t) => t.id.startsWith("tamr-"));
+      s.cartonTypes = [...fresh.filter((t) => !have.has(t.id)), ...s.cartonTypes];
     }
-    const clean = (v) => v.replaceAll("كرتون تمر", "حوش البيت").replaceAll("(حتى أربع)", "(حتى ست شخصيات)").replaceAll("هو مفتاح دخولك لحوشك من أي جهاز، ولا يمكن استرجاعه إذا ضاع.", "هو مفتاح دخولك لحوشك من أي جهاز، ولا يمكن لأحد إظهاره لك إذا ضاع؛ وتقدر تضبط سؤال أمان اختياري من إعدادات حوشك لاسترجاع الدخول.").replaceAll("الرمز السري محفوظ عندنا بصيغة مشفرة لا يمكن قراءتها أو استرجاعها؛ احتفظ به بنفسك.", "الرمز السري محفوظ عندنا بصيغة مشفرة لا يمكن قراءتها أو إظهارها؛ احتفظ به بنفسك، ولك ضبط سؤال أمان اختياري لاسترجاع الدخول (إجابته محفوظة مشفرة أيضاً).");
+    const clean = (v) => v.replaceAll("حطّ لي حوش البيت في حوشي", "حطوا لي كرتون تمر في حوشي").replaceAll("حط لي حوش البيت في حوشي", "حطوا لي كرتون تمر في حوشي").replaceAll("حطّ لي كرتون تمر في حوشي", "حطوا لي كرتون تمر في حوشي").replaceAll("وبتنفتح مع مغرب أول يوم رمضان.\nرمز الحوش: {code}", "وبتنفتح مع مغرب أول يوم رمضان\n{code}").replaceAll("(حتى أربع)", "(حتى ست شخصيات)").replaceAll("هو مفتاح دخولك لحوشك من أي جهاز، ولا يمكن استرجاعه إذا ضاع.", "هو مفتاح دخولك لحوشك من أي جهاز، ولا يمكن لأحد إظهاره لك إذا ضاع؛ وتقدر تضبط سؤال أمان اختياري من إعدادات حوشك لاسترجاع الدخول.").replaceAll("الرمز السري محفوظ عندنا بصيغة مشفرة لا يمكن قراءتها أو استرجاعها؛ احتفظ به بنفسك.", "الرمز السري محفوظ عندنا بصيغة مشفرة لا يمكن قراءتها أو إظهارها؛ احتفظ به بنفسك، ولك ضبط سؤال أمان اختياري لاسترجاع الدخول (إجابته محفوظة مشفرة أيضاً).");
     if (!rawMode && s.features.featureSchedule) {
       const now = Date.now();
       const feats = { ...s.features };
@@ -9106,6 +9110,7 @@ var characterSchema = object({
   beard: boolean2(),
   name: string2().trim().max(30).default(""),
   glasses: boolean2().default(false),
+  sunglasses: boolean2().default(false),
   watch: boolean2().default(false),
   prayerBeads: boolean2().default(false),
   action: _enum(["coffee", "wave", "clap", "sit"]).default("coffee"),
@@ -9126,6 +9131,7 @@ var DEFAULT_CHARACTER = {
   beard: false,
   name: "",
   glasses: false,
+  sunglasses: false,
   watch: false,
   prayerBeads: false,
   action: "coffee",
@@ -10385,7 +10391,7 @@ var Actions = {
     async handler(ctx, args) {
       requireOwner(ctx);
       const current = await loadSettings(ctx, true);
-      await saveSettings(ctx, { ...args.settings, cartonTypesVersion: 1, tv: current.tv, adhan: current.adhan, tvChannels: current.tvChannels, radio: current.radio });
+      await saveSettings(ctx, { ...args.settings, cartonTypesVersion: 2, tv: current.tv, adhan: current.adhan, tvChannels: current.tvChannels, radio: current.radio });
       return { ok: true };
     }
   }),
@@ -11104,7 +11110,7 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "إصدار ١١";
+var VERSION = "إصدار ١٣";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
