@@ -8749,8 +8749,44 @@ var siteSettingsSchema = object({
   ownerAnnouncement: object({
     enabled: boolean2(),
     text: string2().max(500)
-  }).default({ enabled: false, text: "" })
+  }).default({ enabled: false, text: "" }),
+  menuOrder: object({
+    home: array(string2().max(40)).max(20).default(["create", "visit", "countdown", "iftar", "dua", "heritage", "games", "calendar", "install", "notify"]),
+    manage: array(string2().max(40)).max(20).default(["share", "shareCode", "settings", "character"]),
+    yard: array(string2().max(40)).max(20).default(["opening", "eidGift", "visitorShare", "anotherCarton", "carrom", "calendar", "souvenir", "eidCard", "mesaharati"]),
+    nav: array(string2().max(40)).max(20).default(["mute", "whatsNew", "how", "largeText", "admin"]),
+    footer: array(string2().max(40)).max(20).default(["about", "help", "contact", "privacy"])
+  }).default({
+    home: ["create", "visit", "countdown", "iftar", "dua", "heritage", "games", "calendar", "install", "notify"],
+    manage: ["share", "shareCode", "settings", "character"],
+    yard: ["opening", "eidGift", "visitorShare", "anotherCarton", "carrom", "calendar", "souvenir", "eidCard", "mesaharati"],
+    nav: ["mute", "whatsNew", "how", "largeText", "admin"],
+    footer: ["about", "help", "contact", "privacy"]
+  })
 });
+// ترتيب القوائم الافتراضي وتنظيف أي ترتيب محفوظ (مجهول/مكرر يُحذف،
+// والناقص يُلحق بآخر قائمته) — يطابق client/src/menus.ts
+var MENU_ORDER_DEFAULTS = {
+    home: ["create", "visit", "countdown", "iftar", "dua", "heritage", "games", "calendar", "install", "notify"],
+    manage: ["share", "shareCode", "settings", "character"],
+    yard: ["opening", "eidGift", "visitorShare", "anotherCarton", "carrom", "calendar", "souvenir", "eidCard", "mesaharati"],
+    nav: ["mute", "whatsNew", "how", "largeText", "admin"],
+    footer: ["about", "help", "contact", "privacy"]
+  };
+function normalizeMenuOrder(order) {
+  const clean = (group) => {
+    const known = MENU_ORDER_DEFAULTS[group];
+    const saved = Array.isArray(order?.[group]) ? order[group] : [];
+    const seen = new Set();
+    const result = [];
+    for (const id of saved) {
+      if (known.includes(id) && !seen.has(id)) { seen.add(id); result.push(id); }
+    }
+    for (const id of known) if (!seen.has(id)) result.push(id);
+    return result;
+  };
+  return { home: clean("home"), manage: clean("manage"), yard: clean("yard"), nav: clean("nav"), footer: clean("footer") };
+}
 var DEFAULT_SETTINGS = {
   openingAt: "2027-02-08T18:00:00+03:00",
   homeSubtitle: "افتح حوشك باسمك، وخلّ أهلك وأصدقاءك يحطّون لك كراتين تمر بمباركات مخفية… وتنفتح كلها مع مغرب أول يوم رمضان.",
@@ -9015,7 +9051,14 @@ var DEFAULT_SETTINGS = {
   radio: { name: "", source: "none", url: "", blobKey: "" },
   featureSchedule: {},
   trialFeatures: [],
-  ownerAnnouncement: { enabled: false, text: "" }
+  ownerAnnouncement: { enabled: false, text: "" },
+  menuOrder: {
+    home: ["create", "visit", "countdown", "iftar", "dua", "heritage", "games", "calendar", "install", "notify"],
+    manage: ["share", "shareCode", "settings", "character"],
+    yard: ["opening", "eidGift", "visitorShare", "anotherCarton", "carrom", "calendar", "souvenir", "eidCard", "mesaharati"],
+    nav: ["mute", "whatsNew", "how", "largeText", "admin"],
+    footer: ["about", "help", "contact", "privacy"]
+  }
 };
 async function loadSettings(ctx, rawMode = false) {
   const db = ctx.db();
@@ -9035,11 +9078,13 @@ async function loadSettings(ctx, rawMode = false) {
       maintenance: { ...DEFAULT_SETTINGS.maintenance, ...stored.maintenance },
       ad: { ...DEFAULT_SETTINGS.ad, ...stored.ad },
       sponsor: { ...DEFAULT_SETTINGS.sponsor, ...stored.sponsor },
-      ownerAnnouncement: { ...DEFAULT_SETTINGS.ownerAnnouncement, ...stored.ownerAnnouncement }
+      ownerAnnouncement: { ...DEFAULT_SETTINGS.ownerAnnouncement, ...stored.ownerAnnouncement },
+      menuOrder: normalizeMenuOrder(stored.menuOrder)
     });
     if (!parsed.success)
       return DEFAULT_SETTINGS;
     const s = parsed.data;
+    s.menuOrder = normalizeMenuOrder(s.menuOrder);
     if (s.cartonTypesVersion < 2) {
       const have = new Set(s.cartonTypes.map((t) => t.id));
       const fresh = s.cartonTypesVersion < 1
@@ -10429,8 +10474,29 @@ var Actions = {
     async handler(ctx, args) {
       requireOwner(ctx);
       const current = await loadSettings(ctx, true);
-      await saveSettings(ctx, { ...args.settings, cartonTypesVersion: 2, tv: current.tv, adhan: current.adhan, tvChannels: current.tvChannels, radio: current.radio });
+      await saveSettings(ctx, { ...args.settings, cartonTypesVersion: 2, tv: current.tv, adhan: current.adhan, tvChannels: current.tvChannels, radio: current.radio, menuOrder: current.menuOrder });
       return { ok: true };
+    }
+  }),
+  adminSaveMenuOrder: defineAction({
+    description: "للإدارة: يحفظ ترتيب قوائم وأقسام الموقع فوراً كما رتّبه المدير بالرفع والإنزال.",
+    request: object({ menuOrder: object({
+      home: array(string2().max(40)).max(20).default([]),
+      manage: array(string2().max(40)).max(20).default([]),
+      yard: array(string2().max(40)).max(20).default([]),
+      nav: array(string2().max(40)).max(20).default([]),
+      footer: array(string2().max(40)).max(20).default([])
+    }) }),
+    response: object({ ok: literal(true), menuOrder: object({
+      home: array(string2()), manage: array(string2()), yard: array(string2()),
+      nav: array(string2()), footer: array(string2())
+    }) }),
+    async handler(ctx, args) {
+      requireOwner(ctx);
+      const menuOrder = normalizeMenuOrder(args.menuOrder);
+      const current = await loadSettings(ctx, true);
+      await saveSettings(ctx, { ...current, menuOrder });
+      return { ok: true, menuOrder };
     }
   }),
   adminUploadTvVideo: defineAction({
@@ -11148,7 +11214,7 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "إصدار ١٥";
+var VERSION = "إصدار ١٦";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
