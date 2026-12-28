@@ -9193,6 +9193,24 @@ var decorSchema = object({
     showTv: boolean2().default(true),
     showCannon: boolean2().default(true),
     showCarpet: boolean2().default(true),
+    showMountains: boolean2().default(true),
+    showClouds: boolean2().default(true),
+    showBackWall: boolean2().default(true),
+    showSideWalls: boolean2().default(true),
+    showTower: boolean2().default(true),
+    showWindows: boolean2().default(true),
+    showPathway: boolean2().default(true),
+    showGrass: boolean2().default(true),
+    palmColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    catColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    cannonColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    tvColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    groundColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    mountainColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    pathwayColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    grassColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    backWallColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    windowColor: string2().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
     hiddenExtras: array(string2().trim().min(1).max(40)).max(80).default([])
   }).default({
     carpetPattern: "sadu",
@@ -9219,6 +9237,24 @@ var decorSchema = object({
     showTv: true,
     showCannon: true,
     showCarpet: true,
+    showMountains: true,
+    showClouds: true,
+    showBackWall: true,
+    showSideWalls: true,
+    showTower: true,
+    showWindows: true,
+    showPathway: true,
+    showGrass: true,
+    palmColor: "",
+    catColor: "",
+    cannonColor: "",
+    tvColor: "",
+    groundColor: "",
+    mountainColor: "",
+    pathwayColor: "",
+    grassColor: "",
+    backWallColor: "",
+    windowColor: "",
     hiddenExtras: []
   })
 });
@@ -9233,7 +9269,7 @@ var DEFAULT_DECOR = {
   welcomeMessage: "",
   doorColor: "",
   style: "",
-  items: { carpetPattern: "sadu", cushionColor: "#8c2f42", showCushions: true, tableShape: "round", tableColor: "#6e4725", tableTop: "dallah", wallColor: "", trimColor: "#fbf5ea", lanternCount: 5, showBunting: true, showPlants: true, plantColor: "#2e7d4a", showNameBoard: true, nameBoardColor: "#5f3a1e", lighting: "warm", showDallah: true, playingKids: true, showCat: true, showLanterns: true, showStringLights: true, showPalms: true, showTv: true, showCannon: true, showCarpet: true, hiddenExtras: [] }
+  items: { carpetPattern: "sadu", cushionColor: "#8c2f42", showCushions: true, tableShape: "round", tableColor: "#6e4725", tableTop: "dallah", wallColor: "", trimColor: "#fbf5ea", lanternCount: 5, showBunting: true, showPlants: true, plantColor: "#2e7d4a", showNameBoard: true, nameBoardColor: "#5f3a1e", lighting: "warm", showDallah: true, playingKids: true, showCat: true, showLanterns: true, showStringLights: true, showPalms: true, showTv: true, showCannon: true, showCarpet: true, showMountains: true, showClouds: true, showBackWall: true, showSideWalls: true, showTower: true, showWindows: true, showPathway: true, showGrass: true, palmColor: "", catColor: "", cannonColor: "", tvColor: "", groundColor: "", mountainColor: "", pathwayColor: "", grassColor: "", backWallColor: "", windowColor: "", hiddenExtras: [] }
 };
 function parseDecor(raw) {
   try {
@@ -11112,7 +11148,7 @@ var VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY || "";
 var VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
 var PUBLIC_DIR = join(process.cwd(), "public");
 var LOCAL_FILE = join(process.cwd(), "hawsh-data.json");
-var VERSION = "إصدار ١٤";
+var VERSION = "إصدار ١٥";
 var sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
